@@ -38,6 +38,7 @@ export function CharacterWidget({
     setInputText,
     sessionOutput,
     setSessionOutput,
+    liveChatMessages,
     isSessionActive,
     isVoiceEnabled,
     setIsVoiceEnabled,
@@ -262,7 +263,7 @@ export function CharacterWidget({
       <CharacterBubble text={bubbleText || finalStatusMessage} />
       <FocusTimer />
       <TodoPeek />
-      <CompactChat messages={workspace.workspace.chat_messages} sessionOutput={sessionOutput} inputText={inputText} setInputText={setInputText} sendMessage={sendMessage} />
+      <CompactChat messages={workspace.workspace.chat_messages} liveMessages={liveChatMessages} inputText={inputText} setInputText={setInputText} sendMessage={sendMessage} />
 
       {contextMenuVisible && (
         <div
@@ -403,6 +404,7 @@ export function CharacterWidget({
           localVoice={localVoice}
           setLocalVoice={setLocalVoice}
           stopSpeaking={stopSpeaking}
+          workspace={workspace}
           isPopoverOpen={isPopoverOpen}
         />
       </div>

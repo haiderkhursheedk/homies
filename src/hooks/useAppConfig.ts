@@ -2,12 +2,12 @@ import { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-export type ThemeName = "cloud";
+export type ThemeName = "cloud" | "midnight" | "peach";
 
 export function useAppConfig() {
   const [showEthan, setShowEthan] = useState(true);
   const [showLuna, setShowLuna] = useState(true);
-  const [theme, setTheme] = useState<ThemeName>("cloud");
+  const [theme, setTheme] = useState<ThemeName>("midnight");
   const [isSelectOpen, setIsSelectOpen] = useState(false);
 
   const [isSoundsEnabled, setIsSoundsEnabled] = useState(true);
@@ -152,6 +152,8 @@ export function useAppConfig() {
       if (id === "char_ethan") setShowEthan(prev => !prev);
       if (id === "char_luna") setShowLuna(prev => !prev);
       if (id === "style_cloud") setTheme("cloud");
+      if (id === "style_midnight") setTheme("midnight");
+      if (id === "style_peach") setTheme("peach");
       
       if (id === "sounds") {
         setIsSoundsEnabled(prev => !prev);

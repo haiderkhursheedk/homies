@@ -22,6 +22,10 @@ type SpeechRecognitionLike = {
 
 type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
 type VoiceEngine = "local" | "browser";
+export type AgentChatMessage = {
+  role: "user" | "assistant";
+  content: string;
+};
 
 const THINKING_PHRASES = [
   "hmm...", "thinking...", "one sec...", "ok hold on",
@@ -43,13 +47,14 @@ export function useAgentSession(sessionId: string, isSoundsEnabled: boolean) {
   const [providers, setProviders] = useState<ProviderStatus[]>([]);
   const [inputText, setInputText] = useState("");
   const [sessionOutput, setSessionOutput] = useState<string[]>([]);
+  const [liveChatMessages, setLiveChatMessages] = useState<AgentChatMessage[]>([]);
   const [isSessionActive, setIsSessionActive] = useState(false);
   const [isVoiceEnabled, setIsVoiceEnabled] = useState(() => localStorage.getItem("homies_voice_enabled") === "true");
   const [isWakeListening, setIsWakeListening] = useState(false);
   const [isPushToTalk, setIsPushToTalk] = useState(false);
   // Local faster-whisper/Kokoro is temporarily disabled because the Python
   // worker can terminate the desktop app on machines without a stable runtime.
-  const [voiceEngine, setVoiceEngine] = useState<VoiceEngine>("browser");
+  const [voiceEngine, setVoiceEngine] = useState<VoiceEngine>(() => localStorage.getItem("homies_voice_engine") === "local" ? "local" : "browser");
   const [localVoice, setLocalVoice] = useState(() => localStorage.getItem("homies_local_voice") ?? "af_heart");
 
   const isSoundsEnabledRef = useRef(isSoundsEnabled);
@@ -75,24 +80,43 @@ export function useAgentSession(sessionId: string, isSoundsEnabled: boolean) {
   const isPushToTalkRef = useRef(false);
   const sendMessageRef = useRef<(messageOverride?: string) => Promise<void>>(async () => {});
   const lastPersistedAssistantRef = useRef("");
-  const assistantPersistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const persistChatMessage = (role: "user" | "assistant", content: string) => {
+  const persistChatMessage = async (role: "user" | "assistant", content: string) => {
     if (!content.trim()) return;
-    void invoke("save_chat_message", { id: null, role, content: content.trim() }).catch((error) => console.error("Could not persist chat message", error));
+    try {
+      await invoke("save_chat_message", { id: null, role, content: content.trim() });
+    } catch (error) {
+      console.error("Could not persist chat message", error);
+    }
   };
 
-  useEffect(() => {
-    const latest = [...sessionOutput].reverse().find((line) => line.startsWith("[Out]: "))?.slice(7).trim();
-    if (!latest || latest === lastPersistedAssistantRef.current) return;
-    if (assistantPersistTimerRef.current) clearTimeout(assistantPersistTimerRef.current);
-    assistantPersistTimerRef.current = setTimeout(() => {
-      if (latest !== lastPersistedAssistantRef.current) {
-        lastPersistedAssistantRef.current = latest;
-        persistChatMessage("assistant", latest);
+  const appendUserMessage = (text: string) => {
+    setSessionOutput(prev => [...prev, `[You]: ${text}`]);
+    setLiveChatMessages(prev => [...prev, { role: "user", content: text }]);
+  };
+
+  const appendAssistantMessage = (text: string, separator = "") => {
+    setSessionOutput(prev => {
+      const newOut = [...prev];
+      const last = newOut[newOut.length - 1];
+      if (last && last.startsWith("[Out]: ")) {
+        newOut[newOut.length - 1] = `${last}${separator}${text}`;
+      } else {
+        newOut.push(`[Out]: ${text}`);
       }
-    }, 1200);
-  }, [sessionOutput]);
+      return newOut;
+    });
+    setLiveChatMessages(prev => {
+      const next = [...prev];
+      const last = next[next.length - 1];
+      if (last?.role === "assistant") {
+        next[next.length - 1] = { ...last, content: `${last.content}${separator}${text}` };
+      } else {
+        next.push({ role: "assistant", content: text });
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     isVoiceEnabledRef.current = isVoiceEnabled;
@@ -113,10 +137,22 @@ export function useAgentSession(sessionId: string, isSoundsEnabled: boolean) {
     if (!spokenText.trim()) return;
 
     lastSpokenReplyRef.current = reply;
-    // Local Kokoro TTS is temporarily disabled. Use the browser voice below.
+    if (voiceEngine === "local") {
+      try {
+        const audioUrl = await invoke<string>("local_speak", { text: spokenText, voice: localVoice });
+        const audio = new Audio(audioUrl);
+        await audio.play();
+        return;
+      } catch (error) {
+        console.warn("Local Farza voice unavailable; falling back to browser speech", error);
+      }
+    }
     if (!("speechSynthesis" in window)) return;
     window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(new SpeechSynthesisUtterance(spokenText));
+    const utterance = new SpeechSynthesisUtterance(spokenText);
+    utterance.rate = 1.02;
+    utterance.pitch = 1.04;
+    window.speechSynthesis.speak(utterance);
   };
 
   const playCompletionSound = () => {
@@ -215,16 +251,7 @@ export function useAgentSession(sessionId: string, isSoundsEnabled: boolean) {
             }
             
             if (text) {
-              setSessionOutput(prev => {
-                const newOut = [...prev];
-                const last = newOut[newOut.length - 1];
-                if (last && last.startsWith("[Out]: ")) {
-                  newOut[newOut.length - 1] = last + text;
-                } else {
-                  newOut.push(`[Out]: ${text}`);
-                }
-                return newOut;
-              });
+              appendAssistantMessage(text);
             }
           } else if (["tool_call", "function_call", "tool_use"].includes(type)) {
             const toolName = data.name || json.tool_name || "Tool";
@@ -255,16 +282,7 @@ export function useAgentSession(sessionId: string, isSoundsEnabled: boolean) {
           } else {
             const text = json.text || json.content || json.message;
             if (text) {
-              setSessionOutput(prev => {
-                const newOut = [...prev];
-                const last = newOut[newOut.length - 1];
-                if (last && last.startsWith("[Out]: ")) {
-                  newOut[newOut.length - 1] = last + text;
-                } else {
-                  newOut.push(`[Out]: ${text}`);
-                }
-                return newOut;
-              });
+              appendAssistantMessage(text);
             } else if (type !== "progress" && type !== "status") {
               // fallback for unknown json structure
               console.log("Unhandled JSON from gemini:", json);
@@ -324,16 +342,7 @@ export function useAgentSession(sessionId: string, isSoundsEnabled: boolean) {
 
           if (!trimmedLine) continue;
 
-          setSessionOutput(prev => {
-            const newOut = [...prev];
-            const last = newOut[newOut.length - 1];
-            if (last && last.startsWith("[Out]: ")) {
-              newOut[newOut.length - 1] = last + "\n" + trimmedLine;
-            } else {
-              newOut.push(`[Out]: ${trimmedLine}`);
-            }
-            return newOut;
-          });
+          appendAssistantMessage(trimmedLine, "\n");
         }
       }
       
@@ -427,16 +436,7 @@ export function useAgentSession(sessionId: string, isSoundsEnabled: boolean) {
         const trimmedLine = cleanLine.trim();
         
         if (trimmedLine && trimmedLine !== lastSentMessageRef.current && !trimmedLine.startsWith(`* ${lastSentMessageRef.current}`)) {
-          setSessionOutput(prev => {
-            const newOut = [...prev];
-            const last = newOut[newOut.length - 1];
-            if (last && last.startsWith("[Out]: ")) {
-              newOut[newOut.length - 1] = last + "\n" + trimmedLine;
-            } else {
-              newOut.push(`[Out]: ${trimmedLine}`);
-            }
-            return newOut;
-          });
+          appendAssistantMessage(trimmedLine, "\n");
         }
       }
 
@@ -548,13 +548,47 @@ export function useAgentSession(sessionId: string, isSoundsEnabled: boolean) {
     const text = requestedText.trim();
     if (messageOverride === undefined) setInputText("");
 
+    // Persist the completed reply from the previous turn exactly once, before
+    // adding the next user message. This keeps the database order user -> AI.
+    const previousReply = [...sessionOutput]
+      .reverse()
+      .find((line) => line.startsWith("[Out]: "))
+      ?.slice(7)
+      .trim();
+    if (previousReply && previousReply !== lastPersistedAssistantRef.current) {
+      lastPersistedAssistantRef.current = previousReply;
+      await persistChatMessage("assistant", previousReply);
+    }
+
     const lowerText = text.toLowerCase();
-    const requestedTab = lowerText.match(/^(?:open|show|go to|switch to)\s+(chat|today|todo|todos|freewrite|timer|memory|history)/)?.[1];
+    const requestedTab = lowerText.match(/^(?:open|show|go to|switch to)\s+(chat|today|todo|todos|freewrite|timer|memory|history|cockpit|projects|tasks|people|decisions|journal|documents|meetings|context|approvals|integrations|workflows)/)?.[1];
     if (requestedTab) {
-      const tab = requestedTab === "todos" ? "Todo" : requestedTab[0].toUpperCase() + requestedTab.slice(1);
+      const tabMap: Record<string, string> = { todos: "Tasks", todo: "Tasks", cockpit: "Cockpit", approvals: "Actions", integrations: "Plugins", workflows: "Workflows" };
+      const tab = tabMap[requestedTab] ?? requestedTab[0].toUpperCase() + requestedTab.slice(1);
       await emit("workspace_tab", tab);
-      setSessionOutput(prev => [...prev, `[You]: ${text}`, `[System]: Opened ${tab}`]);
+      appendUserMessage(text);
+      setSessionOutput(prev => [...prev, `[System]: Opened ${tab}`]);
       persistChatMessage("user", text);
+      return;
+    }
+
+    const rememberMatch = text.match(/^(?:remember|save this(?: in memory)?)\s*:?[\s]+(.+)$/i);
+    if (rememberMatch) {
+      await invoke("request_action", { actionType: "remember", summary: `Remember: ${rememberMatch[1].trim()}`, payload: JSON.stringify({ title: "Voice capture", content: rememberMatch[1].trim(), memoryType: "note" }) });
+      await emit("workspace_tab", "Actions");
+      appendUserMessage(text);
+      setSessionOutput(prev => [...prev, "[System]: I queued that memory for your approval."]);
+      await persistChatMessage("user", text);
+      return;
+    }
+
+    const voiceTaskMatch = text.match(/^(?:create|add)\s+(?:a\s+)?task\s*:?[\s]+(.+)$/i);
+    if (voiceTaskMatch) {
+      await invoke("request_action", { actionType: "create_task", summary: `Create task: ${voiceTaskMatch[1].trim()}`, payload: JSON.stringify({ title: voiceTaskMatch[1].trim() }) });
+      await emit("workspace_tab", "Actions");
+      appendUserMessage(text);
+      setSessionOutput(prev => [...prev, "[System]: I queued that task for your approval."]);
+      await persistChatMessage("user", text);
       return;
     }
 
@@ -562,7 +596,8 @@ export function useAgentSession(sessionId: string, isSoundsEnabled: boolean) {
     if (todoMatch) {
       await invoke("save_todo", { id: null, title: todoMatch[1].trim(), priority: 0, completed: false });
       await emit("workspace_tab", "Todo");
-      setSessionOutput(prev => [...prev, `[You]: ${text}`, `[System]: Added todo: ${todoMatch[1].trim()}`]);
+      appendUserMessage(text);
+      setSessionOutput(prev => [...prev, `[System]: Added todo: ${todoMatch[1].trim()}`]);
       persistChatMessage("user", text);
       return;
     }
@@ -572,13 +607,15 @@ export function useAgentSession(sessionId: string, isSoundsEnabled: boolean) {
       const minutes = Math.max(1, Number(timerMatch[1]));
       await invoke("save_timer", { label: "Focus session", durationSeconds: minutes * 60 });
       await emit("workspace_tab", "Timer");
-      setSessionOutput(prev => [...prev, `[You]: ${text}`, `[System]: Started a ${minutes}-minute focus timer`]);
+      appendUserMessage(text);
+      setSessionOutput(prev => [...prev, `[System]: Started a ${minutes}-minute focus timer`]);
       persistChatMessage("user", text);
       return;
     }
     
     if (text === "/clear") {
       setSessionOutput([]);
+      setLiveChatMessages([]);
       return;
     }
 
@@ -629,10 +666,15 @@ export function useAgentSession(sessionId: string, isSoundsEnabled: boolean) {
     if (clearBubbleTimeoutRef.current) {
       clearTimeout(clearBubbleTimeoutRef.current);
     }
+
+    // Add and persist the user turn before starting the request. The provider
+    // can emit its first token before send_message resolves, which otherwise
+    // lets the AI reply appear above the user's message.
+    appendUserMessage(text);
+    await persistChatMessage("user", text);
+
     try {
       await invoke("send_message", { sessionId, message: text });
-      setSessionOutput(prev => [...prev, `[You]: ${text}`]);
-      persistChatMessage("user", text);
     } catch (err) {
       console.error(err);
       setSessionOutput(prev => [...prev, `Failed to send message: ${err}`]);
@@ -803,6 +845,7 @@ export function useAgentSession(sessionId: string, isSoundsEnabled: boolean) {
     setInputText,
     sessionOutput,
     setSessionOutput,
+    liveChatMessages,
     isSessionActive,
     isVoiceEnabled,
     setIsVoiceEnabled,

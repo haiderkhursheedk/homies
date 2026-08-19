@@ -1,0 +1,9 @@
+E:\lixta labs inc\homies\src-tauri\.\target-check\debug\deps\global_hotkey-da32fdc775e852ec.d: C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\global-hotkey-0.8.0\src\lib.rs C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\global-hotkey-0.8.0\src\error.rs C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\global-hotkey-0.8.0\src\hotkey.rs C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\global-hotkey-0.8.0\src\platform_impl\mod.rs C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\global-hotkey-0.8.0\src\platform_impl\windows\mod.rs
+
+E:\lixta labs inc\homies\src-tauri\.\target-check\debug\deps\libglobal_hotkey-da32fdc775e852ec.rmeta: C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\global-hotkey-0.8.0\src\lib.rs C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\global-hotkey-0.8.0\src\error.rs C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\global-hotkey-0.8.0\src\hotkey.rs C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\global-hotkey-0.8.0\src\platform_impl\mod.rs C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\global-hotkey-0.8.0\src\platform_impl\windows\mod.rs
+
+C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\global-hotkey-0.8.0\src\lib.rs:
+C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\global-hotkey-0.8.0\src\error.rs:
+C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\global-hotkey-0.8.0\src\hotkey.rs:
+C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\global-hotkey-0.8.0\src\platform_impl\mod.rs:
+C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\global-hotkey-0.8.0\src\platform_impl\windows\mod.rs:

@@ -1,0 +1,2 @@
+cargo:rustc-link-search=native=E:\lixta labs inc\homies\src-tauri\.\target-check\debug\build\webview2-com-sys-ca8a88f319469588\out\x64
+cargo:rustc-link-lib=advapi32

@@ -1,11 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MessageCircle, Send, X } from "lucide-react";
 import type { ChatMessage } from "../hooks/useWorkspace";
+import type { AgentChatMessage } from "../hooks/useAgentSession";
 import { useFloatingDrag } from "../hooks/useFloatingDrag";
+
+type CompactDisplayMessage = {
+    role: "user" | "assistant";
+    content: string;
+};
 
 interface CompactChatProps {
     messages: ChatMessage[];
-    sessionOutput: string[];
+    liveMessages: AgentChatMessage[];
     inputText: string;
     setInputText: (value: string) => void;
     sendMessage: () => Promise<void>;
@@ -13,7 +19,7 @@ interface CompactChatProps {
 
 export function CompactChat({
     messages,
-    sessionOutput,
+    liveMessages,
     inputText,
     setInputText,
     sendMessage,
@@ -21,16 +27,20 @@ export function CompactChat({
     const scrollRef = useRef<HTMLDivElement>(null);
     const [isCollapsed, setIsCollapsed] = useState(false);
     const { dragStyle, onPointerDown } = useFloatingDrag();
-    const liveMessages = useMemo(() => sessionOutput.flatMap((line): Array<{
-        role: "user" | "assistant";
-        content: string;
-    }> => line.startsWith("[You]: ")
-        ? [{ role: "user", content: line.slice(7) }]
-        : line.startsWith("[Out]: ")
-            ? [{ role: "assistant", content: line.slice(7) }]
-            : []), [sessionOutput]);
-    const visible = [...messages.map(({ role, content }) => ({ role, content })), ...liveMessages]
-        .filter((item) => item.content.trim());
+    const visible = useMemo(() => {
+        const storedMessages: CompactDisplayMessage[] = messages.map(({ role, content }) => ({ role, content }));
+        const merged = [...storedMessages, ...liveMessages];
+        const seen = new Set<string>();
+        const uniqueMessages = merged.filter((item) => {
+            if (!item.content.trim()) return false;
+            const key = `${item.role}:${item.content}`;
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        });
+
+        return uniqueMessages.slice(-20);
+    }, [messages, liveMessages]);
 
     useEffect(() => {
         if (scrollRef.current) {
@@ -79,8 +89,10 @@ export function CompactChat({
                             className={`compact-chat-bubble ${message.role}`}
                             key={`${message.role}-${index}-${message.content.slice(0, 10)}`}
                         >
-                            <span>{message.role === "user" ? "[You]" : "[Farza]"}: </span>
-                            <span>{message.content}</span>
+                            <span className="compact-chat-user-prefix">
+                                [{message.role === "user" ? "User" : "Farza"}]:{" "}
+                            </span>
+                            <span>&quot;{message.content}&quot;</span>
                         </div>
                     ))}
             </div>

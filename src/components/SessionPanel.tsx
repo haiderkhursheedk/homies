@@ -6,6 +6,7 @@ import type { ThemeName } from "../hooks/useAppConfig";
 import type { CharacterName, ProviderStatus } from "../types/agent";
 import { useWorkspace } from "../hooks/useWorkspace";
 import { WorkspaceTabs, type WorkspaceTab } from "./WorkspaceTabs";
+import { FounderDashboard, type DashboardTab } from "./FounderDashboard";
 import { useFloatingDrag } from "../hooks/useFloatingDrag";
 
 interface SessionPanelProps {
@@ -31,7 +32,11 @@ interface SessionPanelProps {
   isWakeListening?: boolean;
   toggleWakeListening?: () => void;
   isPopoverOpen: boolean;
+  workspace: ReturnType<typeof useWorkspace>;
 }
+
+type ConversationMessage = { role: "user" | "assistant"; content: string };
+type ConversationTurn = { user?: string; assistant?: string };
 
 export function SessionPanel({
   characterName,
@@ -49,13 +54,47 @@ export function SessionPanel({
   isVoiceEnabled,
   setIsVoiceEnabled,
   isPopoverOpen,
+  workspace,
 }: SessionPanelProps) {
   const outputRef = useRef<HTMLDivElement>(null);
-  const workspace = useWorkspace();
   const { dragStyle, onPointerDown } = useFloatingDrag();
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("Chat");
-  const persistedChatOutput = workspace.workspace.chat_messages.flatMap((message) => [`[${message.role === "user" ? "You" : "Out"}]: ${message.content}`]);
-  const displayChatOutput = [...persistedChatOutput, ...sessionOutput].filter((line, index, lines) => lines.indexOf(line) === index);
+  const chatMessages: ConversationMessage[] = [];
+  const seenMessages = new Set<string>();
+  const appendChatMessage = (message: ConversationMessage) => {
+    const key = `${message.role}:${message.content}`;
+    if (!message.content.trim() || seenMessages.has(key)) return;
+    seenMessages.add(key);
+    chatMessages.push(message);
+  };
+
+  workspace.workspace.chat_messages.forEach((message) => {
+    appendChatMessage({
+      role: message.role === "user" ? "user" : "assistant",
+      content: message.content,
+    });
+  });
+  sessionOutput.forEach((line) => {
+    if (line.startsWith("[You]: ")) appendChatMessage({ role: "user", content: line.slice(7) });
+    if (line.startsWith("[Out]: ")) appendChatMessage({ role: "assistant", content: line.slice(7) });
+  });
+
+  const chatTurns: ConversationTurn[] = [];
+  chatMessages.forEach((message) => {
+    const lastTurn = chatTurns[chatTurns.length - 1];
+    if (message.role === "user") {
+      chatTurns.push({ user: message.content });
+    } else if (lastTurn && !lastTurn.assistant) {
+      lastTurn.assistant = message.content;
+    } else {
+      chatTurns.push({ assistant: message.content });
+    }
+  });
+  // const chatErrors = sessionOutput
+  // .filter((line) => line.startsWith("[Err]: ") || line.startsWith("[Error]: "))
+  // .map((line) => line.replace(/^\[Err(?:or)?\]: /, ""));
+  const chatDiagnostics = sessionOutput.filter((line) => /^(?:\[Tool\]|\[Tool Result\]|\[Tool Fail\]|\[System\]|\[Err\])/.test(line));
+  const dashboardModule: DashboardTab = ({ Cockpit: "home", Projects: "projects", Tasks: "tasks", Memory: "memory", People: "people", Decisions: "decisions", Journal: "journal", Documents: "documents", Meetings: "meetings", Context: "context", Actions: "actions", Plugins: "plugins", Workflows: "workflows" } as Record<string, DashboardTab>)[activeTab] ?? "home";
 
   useEffect(() => {
     if (isPopoverOpen && activeTab === "Chat" && outputRef.current) {
@@ -68,25 +107,31 @@ export function SessionPanel({
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     void listen<string>("workspace_tab", (event) => {
-      const allowed = ["Chat", "Today", "Todo", "Freewrite", "Timer", "Memory", "History"];
+      const allowed = ["Chat", "Timer", "Cockpit", "Projects", "Tasks", "Memory", "People", "Decisions", "Journal", "Documents", "Meetings", "Context", "Actions", "Plugins", "Workflows"];
       if (allowed.includes(event.payload)) setActiveTab(event.payload as WorkspaceTab);
-    }).then((dispose) => { unlisten = dispose; });
+    }).then((dispose) => { unlisten = dispose; }).catch(() => { });
     return () => unlisten?.();
   }, []);
 
   return (
     <div className={`popover-panel popover-panel-${characterName}`} style={dragStyle} data-theme={theme}>
       <div className="popover-header" onPointerDown={onPointerDown} onMouseDown={onPointerDown}>
-        {/* <div className="popover-header-title" aria-label="Homies">
+        <div className="window-chrome" aria-label="Session window controls">
+          <span className="window-control window-control-close" aria-hidden="true" />
+          <span className="window-control window-control-minimize" aria-hidden="true" />
+          <span className="window-control window-control-maximize" aria-hidden="true" />
+        </div>
+        <div className="popover-header-title" aria-label="Homies session">
           <span className="panel-brand-dot" />
           <span>Homies</span>
-          <span className={`panel-status ${isSessionActive ? "online" : "idle"}`}>{isSessionActive ? "online" : "idle"}</span>
-        </div> */}
+          <span className={`panel-status ${isSessionActive ? "online" : "idle"}`}>{isSessionActive ? "Active" : "Idle"}</span>
+        </div>
         <div className="popover-actions">
           {/* <span className="voice-engine-label" title="Local Whisper/Kokoro temporarily disabled">Browser voice</span> */}
           {/* <button className="icon-btn" onClick={stopSpeaking} title="Stop speaking" aria-label="Stop speaking">■</button> */}
           <button
             className="icon-btn"
+            onPointerDown={(event) => event.stopPropagation()}
             onClick={() => setIsVoiceEnabled(enabled => !enabled)}
             title={isVoiceEnabled ? "Turn spoken replies off" : "Turn spoken replies on"}
             aria-label={isVoiceEnabled ? "Turn spoken replies off" : "Turn spoken replies on"}
@@ -95,6 +140,7 @@ export function SessionPanel({
           </button>
           <button
             className="icon-btn"
+            onPointerDown={(event) => event.stopPropagation()}
             onClick={() => {
               const p = providers.find((provider) => provider.name === activeProviderName);
               if (p && p.is_installed && p.path) startSession(p.path);
@@ -105,6 +151,7 @@ export function SessionPanel({
           </button>
           <button
             className="icon-btn"
+            onPointerDown={(event) => event.stopPropagation()}
             onClick={() => {
               const lastOut = [...sessionOutput].reverse().find((line) => line.startsWith("[Out]: "));
               if (lastOut) {
@@ -122,125 +169,113 @@ export function SessionPanel({
         </div>
       </div>
 
-      <div className="workspace-tabs" role="tablist" aria-label="Workspace">
-        {(["Chat", "Today", "Todo", "Freewrite", "Timer", "Memory", "History"] as WorkspaceTab[]).map((tab) => (
-          <button key={tab} className={activeTab === tab ? "workspace-tab active" : "workspace-tab"} onClick={() => setActiveTab(tab)} role="tab" aria-selected={activeTab === tab}>{tab}</button>
-        ))}
-      </div>
+      <div className="session-body">
+        <aside className="dashboard-sidebar" aria-label="Founder dashboard modules">
+          <div className="dashboard-sidebar-label">FOUNDER OS</div>
+          {([["Cockpit", "home"], ["Projects", "projects"], ["Tasks", "tasks"], ["Memory", "memory"], ["People", "people"], ["Decisions", "decisions"], ["Journal", "journal"], ["Documents", "documents"]] as Array<[WorkspaceTab, DashboardTab]>).map(([label]) => (
+            <button key={label} className={activeTab === label ? "dashboard-sidebar-item active" : "dashboard-sidebar-item"} onClick={() => setActiveTab(label)}><span className="dashboard-sidebar-icon" />{label}</button>
+          ))}
+          {/* <div className="dashboard-sidebar-divider" /> */}
+          {/* <div className="dashboard-sidebar-label">V2 CONTEXT</div> */}
+          {([["Meetings", "meetings"], ["Context", "context"]] as Array<[WorkspaceTab, DashboardTab]>).map(([label]) => <button key={label} className={activeTab === label ? "dashboard-sidebar-item active" : "dashboard-sidebar-item"} onClick={() => setActiveTab(label)}><span className="dashboard-sidebar-icon" />{label}</button>)}
+          {/* <div className="dashboard-sidebar-divider" /> */}
+          {/* <div className="dashboard-sidebar-label">V3 ACTIONS</div> */}
+          <button className={activeTab === "Actions" ? "dashboard-sidebar-item active" : "dashboard-sidebar-item"} onClick={() => setActiveTab("Actions")}><span className="dashboard-sidebar-icon" />Approvals</button>
+          {/* <div className="dashboard-sidebar-divider" /> */}
+          {/* <div className="dashboard-sidebar-label">V4 SYSTEM</div> */}
+          <button className={activeTab === "Plugins" ? "dashboard-sidebar-item active" : "dashboard-sidebar-item"} onClick={() => setActiveTab("Plugins")}><span className="dashboard-sidebar-icon" />Integrations</button>
+          <button className={activeTab === "Workflows" ? "dashboard-sidebar-item active" : "dashboard-sidebar-item"} onClick={() => setActiveTab("Workflows")}><span className="dashboard-sidebar-icon" />Workflows</button>
+          {/* <div className="dashboard-sidebar-divider" /> */}
+          {/* <div className="dashboard-sidebar-label">SECONDARY</div> */}
+          {(["Chat", "Timer"] as WorkspaceTab[]).map((tab) => <button key={tab} className={activeTab === tab ? "dashboard-sidebar-item active" : "dashboard-sidebar-item"} onClick={() => setActiveTab(tab)}><span className="dashboard-sidebar-icon" />{tab}</button>)}
+        </aside>
 
-      <div ref={outputRef} className={`terminal-output ${activeTab === "Chat" ? "chat-view" : "workspace-content"}`}>
-        {activeTab === "Chat" ? (() => {
-          const currentP = providers.find((p) => p.name === activeProviderName);
-          if (!currentP) return <div>No provider selected.</div>;
-          if (!currentP.is_installed) {
-            if (currentP.binary === "groq-api") {
+        <div ref={outputRef} className={`terminal-output ${activeTab === "Chat" ? "chat-view" : "workspace-content"}`}>
+          {activeTab !== "Chat" && activeTab !== "Timer" && activeTab !== "Cockpit" && <button className="module-backbar" onClick={() => setActiveTab("Cockpit")} aria-label="Back to Cockpit">← Back to Cockpit</button>}
+          {activeTab === "Chat" ? (() => {
+            const currentP = providers.find((p) => p.name === activeProviderName);
+            if (!currentP) return <div>No provider selected.</div>;
+            if (!currentP.is_installed) {
+              if (currentP.binary === "groq-api") {
+                return (
+                  <div style={{ textAlign: "center", marginTop: "40px" }}>
+                    <div style={{ marginBottom: 10, opacity: 0.7 }}>Groq needs an API key.</div>
+                    <div className="text-dim">Add <code>GROQ_API_KEY=...</code> to the git-ignored <code>.env</code> file, then restart Homies.</div>
+                  </div>
+                );
+              }
               return (
                 <div style={{ textAlign: "center", marginTop: "40px" }}>
-                  <div style={{ marginBottom: 10, opacity: 0.7 }}>Groq needs an API key.</div>
-                  <div className="text-dim">Add <code>GROQ_API_KEY=...</code> to the git-ignored <code>.env</code> file, then restart Homies.</div>
+                  <div style={{ marginBottom: 10, opacity: 0.7 }}>{currentP.name} is not installed.</div>
+                  <button
+                    onClick={() => handleInstall(currentP.binary, currentP.name)}
+                    style={{
+                      padding: "6px 12px",
+                      background: "rgba(0,0,0,0.1)",
+                      border: "1px solid rgba(0,0,0,0.2)",
+                      borderRadius: 6,
+                      cursor: "pointer",
+                      fontSize: 12,
+                    }}
+                  >
+                    Install {currentP.name}
+                  </button>
+                </div>
+              );
+            }
+            if (!isSessionActive) {
+              return (
+                <div style={{ textAlign: "center", marginTop: "40px" }}>
+                  <div className="text-dim">Connecting to {currentP.name}...</div>
                 </div>
               );
             }
             return (
-              <div style={{ textAlign: "center", marginTop: "40px" }}>
-                <div style={{ marginBottom: 10, opacity: 0.7 }}>{currentP.name} is not installed.</div>
-                <button
-                  onClick={() => handleInstall(currentP.binary, currentP.name)}
-                  style={{
-                    padding: "6px 12px",
-                    background: "rgba(0,0,0,0.1)",
-                    border: "1px solid rgba(0,0,0,0.2)",
-                    borderRadius: 6,
-                    cursor: "pointer",
-                    fontSize: 12,
-                  }}
-                >
-                  Install {currentP.name}
-                </button>
-              </div>
+              <>
+                {chatTurns.length === 0 ? (
+                  <div className="chat-empty-state">
+                    <div className="chat-empty-icon">✦</div>
+                    <div>Start a conversation with {currentP.name}</div>
+                    <small>Your messages and replies will appear here.</small>
+                  </div>
+                ) : (
+                  chatTurns.map((turn, i) => (
+                    <div key={`${turn.user ?? "assistant"}-${i}`} className="conversation-turn">
+                      {turn.user && (
+                        <div className="message-user">
+                          <span className="message-prompt">&gt;</span>
+                          <div className="message-stack">
+                            <span className="message-role">You</span>
+                            <span className="message-content">{turn.user}</span>
+                          </div>
+                          <span className="message-avatar user-avatar">Y</span>
+                        </div>
+                      )}
+                      {turn.assistant && (
+                        <div className="message-out">
+                          <span className="message-avatar assistant-avatar">F</span>
+                          <div className="message-stack">
+                            <span className="message-role">Farza</span>
+                            <ReactMarkdown>{turn.assistant}</ReactMarkdown>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ))
+                )}
+                {chatDiagnostics.map((line, i) => {
+                  const match = line.match(/^\[([^\]]+)\]:\s?(.*)$/);
+                  if (!match) return null;
+                  const label = match[1] === "Tool Result" ? "DONE" : match[1] === "Tool Fail" ? "FAIL" : match[1] === "Err" ? "ERROR" : match[1].toUpperCase();
+                  return <div key={`diagnostic-${i}`} className="message-diagnostic"><strong>{label}</strong><span>{match[2]}</span></div>;
+                })}
+              </>
             );
-          }
-          if (!isSessionActive) {
-            return (
-              <div style={{ textAlign: "center", marginTop: "40px" }}>
-                <div className="text-dim">Connecting to {currentP.name}...</div>
-              </div>
-            );
-          }
-          return (
-            <>
-              {displayChatOutput.length === 0 ? (
-                <div className="text-dim">Terminal output will appear here...</div>
-              ) : (
-                displayChatOutput.map((line, i) => {
-                  if (line.startsWith("[You]: ")) {
-                    return (
-                      <div key={i} className="message-user">
-                        <span className="message-prefix">{"> "}</span>
-                        <span className="message-content">{line.replace("[You]: ", "")}</span>
-                      </div>
-                    );
-                  }
-                  if (line.startsWith("[Out]: ")) {
-                    const content = line.replace("[Out]: ", "");
-                    return (
-                      <div key={i} className="message-out">
-                        <ReactMarkdown>{content}</ReactMarkdown>
-                      </div>
-                    );
-                  }
-                  if (line.startsWith("[Tool]: ")) {
-                    const toolContent = line.replace("[Tool]: ", "");
-                    return (
-                      <div key={i} className="message-tool">
-                        <span className="message-prefix">TOOL </span>
-                        <span className="message-content">{toolContent}</span>
-                      </div>
-                    );
-                  }
-                  if (line.startsWith("[Tool Result]: ")) {
-                    const resultContent = line.replace("[Tool Result]: ", "");
-                    return (
-                      <div key={i} className="message-tool-result">
-                        <span className="message-prefix">DONE </span>
-                        <span className="message-content">{resultContent}</span>
-                      </div>
-                    );
-                  }
-                  if (line.startsWith("[Tool Fail]: ")) {
-                    const failContent = line.replace("[Tool Fail]: ", "");
-                    return (
-                      <div key={i} className="message-tool-fail">
-                        <span className="message-prefix">FAIL </span>
-                        <span className="message-content">{failContent}</span>
-                      </div>
-                    );
-                  }
-                  if (line.startsWith("[System]: ")) {
-                    return (
-                      <div key={i} className="message-system">
-                        <span className="message-prefix">SYSTEM </span>
-                        <span className="message-content">{line.replace("[System]: ", "")}</span>
-                      </div>
-                    );
-                  }
-                  if (line.startsWith("[Err]: ") || line.startsWith("[Error]: ")) {
-                    return (
-                      <div key={i} className="message-error">
-                        <span className="message-prefix">ERROR </span>
-                        <span className="message-content">{line.replace(/^\[Err(?:or)?\]: /, "")}</span>
-                      </div>
-                    );
-                  }
-                  return <div key={i} className="message-raw">{line}</div>;
-                })
-              )}
-            </>
-          );
-        })() : <WorkspaceTabs tab={activeTab} api={workspace} />}
+          })() : activeTab === "Timer" ? <WorkspaceTabs tab="Timer" api={workspace} /> : <FounderDashboard key={activeTab} api={workspace} module={dashboardModule} showNav={false} onModuleChange={(module) => setActiveTab(module === "home" ? "Cockpit" : ({ projects: "Projects", tasks: "Tasks", memory: "Memory", people: "People", decisions: "Decisions", journal: "Journal", documents: "Documents", meetings: "Meetings", context: "Context", actions: "Actions", plugins: "Plugins", workflows: "Workflows" } as Record<string, WorkspaceTab>)[module] ?? "Cockpit")} />}
+        </div>
       </div>
 
-      {isSessionActive && (
+      {isSessionActive && activeTab === "Chat" && (
         <div className="chat-input-container">
           <input
             value={inputText}

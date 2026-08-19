@@ -1,0 +1,11 @@
+E:\lixta labs inc\homies\src-tauri\.\target-check\debug\deps\serial2-289c2b92242f850b.d: C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serial2-0.2.38\src\lib.rs C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serial2-0.2.38\src\sys\mod.rs C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serial2-0.2.38\src\sys\windows\mod.rs C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serial2-0.2.38\src\into_settings.rs C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serial2-0.2.38\src\serial_port.rs C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serial2-0.2.38\src\settings.rs C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serial2-0.2.38\src\os.rs
+
+E:\lixta labs inc\homies\src-tauri\.\target-check\debug\deps\libserial2-289c2b92242f850b.rmeta: C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serial2-0.2.38\src\lib.rs C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serial2-0.2.38\src\sys\mod.rs C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serial2-0.2.38\src\sys\windows\mod.rs C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serial2-0.2.38\src\into_settings.rs C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serial2-0.2.38\src\serial_port.rs C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serial2-0.2.38\src\settings.rs C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serial2-0.2.38\src\os.rs
+
+C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serial2-0.2.38\src\lib.rs:
+C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serial2-0.2.38\src\sys\mod.rs:
+C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serial2-0.2.38\src\sys\windows\mod.rs:
+C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serial2-0.2.38\src\into_settings.rs:
+C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serial2-0.2.38\src\serial_port.rs:
+C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serial2-0.2.38\src\settings.rs:
+C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serial2-0.2.38\src\os.rs:

@@ -6,6 +6,11 @@ mod session;
 mod agent;
 mod db;
 mod local_voice;
+mod activity;
+mod core;
+mod document_intelligence;
+mod router;
+mod plugins;
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/ 
 #[tauri::command]
@@ -373,6 +378,26 @@ pub fn run() {
             agent::execute_agent_action,
             db::get_workspace,
             db::save_todo,
+            db::save_project,
+            db::save_founder_task,
+            db::save_structured_memory,
+            db::save_person,
+            db::save_decision,
+            db::save_daily_journal,
+            db::save_document,
+            db::record_context_event,
+            db::save_meeting,
+            db::link_memory_person,
+            db::request_action,
+            db::resolve_action,
+            db::execute_approved_action,
+            db::save_workflow,
+            db::run_workflow,
+            db::set_farza_personality,
+            document_intelligence::analyze_document,
+            router::route_request,
+            plugins::list_plugins,
+            plugins::set_plugin_connection,
             db::delete_todo,
             db::save_note,
             db::save_freewrite_draft,
@@ -384,6 +409,7 @@ pub fn run() {
             local_voice::local_voice_status,
             local_voice::local_transcribe,
             local_voice::local_speak,
+            activity::get_active_window,
             set_ignore_cursor_events,
             is_devtools_open,
             set_display_mode

@@ -1,0 +1,7 @@
+cargo:rerun-if-changed=permissions
+cargo:PERMISSION_FILES_PATH=E:\lixta labs inc\homies\src-tauri\.\target-check\debug\build\tauri-plugin-autostart-c28fd73ab8397e9e\out\tauri-plugin-autostart-permission-files
+cargo:rerun-if-env-changed=REMOVE_UNUSED_COMMANDS
+cargo:GLOBAL_API_SCRIPT_PATH=\\?\C:\Users\arkte\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-plugin-autostart-2.5.1\api-iife.js
+cargo:rustc-check-cfg=cfg(mobile)
+cargo:rustc-check-cfg=cfg(desktop)
+cargo:rustc-cfg=desktop
